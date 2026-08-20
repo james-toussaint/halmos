@@ -327,6 +327,12 @@ def byte_of(i, x):
             [BV(2**256 - 1), y],
             y.ashr(BV(2**256 - 1)),
         ),  # not necessarily 0; TODO: prove it is equal to y >> 255
+        (o(EVM.CLZ), [x], x.clz()),
+        (o(EVM.CLZ), [BV(0)], BV(256)),
+        (o(EVM.CLZ), [BV(1)], BV(255)),
+        (o(EVM.CLZ), [BV(0xFF)], BV(248)),
+        (o(EVM.CLZ), [BV(2**255)], BV(0)),
+        (o(EVM.CLZ), [BV(2**256 - 1)], BV(0)),
         # TODO: SHA3
         (o(EVM.ADDRESS), [], uint256(this)),
         (o(EVM.BALANCE), [x], BV(Select(balance, uint160(x).as_z3()))),

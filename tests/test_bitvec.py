@@ -11,6 +11,7 @@ from z3 import (
     Xor,
     eq,
     simplify,
+    substitute,
 )
 
 from halmos.bitvec import FALSE, TRUE
@@ -84,6 +85,26 @@ def test_left_shift():
     assert BV("x").lshl(BV(256)) == BV(0)
     assert BV("x").lshl(BV(0)) == BV("x")
     assert BV("x").lshl(BV("y")) == BV(BitVec("x", 256) << BitVec("y", 256))
+
+
+def test_clz_concrete():
+    # CLZ over a 256-bit word: all-zero yields the full width (256)
+    assert BV(0).clz() == BV(256)
+    assert BV(1).clz() == BV(255)
+    assert BV(0xFF).clz() == BV(248)
+    assert BV(1 << 39).clz() == BV(216)  # 255 - 39
+    assert BV(1 << 255).clz() == BV(0)
+    assert BV(2**256 - 1).clz() == BV(0)
+
+
+def test_clz_symbolic():
+    # the symbolic encoding must reduce to the concrete definition once x is fixed
+    sym = BV("x").clz().as_z3()
+    xvar = BitVec("x", 256)
+    for concrete in (0, 1, 0xFF, 1 << 39, 1 << 255, 2**256 - 1):
+        expected = 256 - concrete.bit_length()  # bit_length(0) == 0
+        substituted = substitute(sym, (xvar, BitVecVal(concrete, 256)))
+        assert eq(simplify(substituted), BitVecVal(expected, 256))
 
 
 def test_bitvec_to_bool_conversion():

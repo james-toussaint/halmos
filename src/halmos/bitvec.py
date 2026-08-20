@@ -47,6 +47,29 @@ def is_power_of_two(x: int) -> bool:
     return x > 0 and not (x & (x - 1))
 
 
+def _clz(x: BitVecRef, width: int, out_size: int) -> BitVecRef:
+    """
+    Symbolic count-leading-zeros over a z3 bitvector `x` of `width` bits,
+    returning an `out_size`-bit result. `width` must be a power of two.
+
+    Divide and conquer: if the high half is all zeros, the answer is
+    `width // 2` plus the leading zeros of the low half; otherwise it is the
+    leading zeros of the high half. An all-zero word yields `width`. The
+    recursion has depth log2(width) (8 for a 256-bit word).
+    """
+    if width == 1:
+        return If(x == BitVecVal(1, 1), BitVecVal(0, out_size), BitVecVal(1, out_size))
+
+    half = width // 2
+    hi = Extract(width - 1, half, x)
+    lo = Extract(half - 1, 0, x)
+    return If(
+        hi == BitVecVal(0, half),
+        BitVecVal(half, out_size) + _clz(lo, half, out_size),
+        _clz(hi, half, out_size),
+    )
+
+
 def to_signed(x: int, bit_size: int) -> int:
     """
     Interpret x (masked to bit_size bits) as a signed integer in two's complement.
@@ -794,6 +817,21 @@ class HalmosBitVec:
         return HalmosBitVec(
             SignExt(256 - bl, Extract(bl - 1, 0, self.as_z3())), size=256
         )
+
+    def clz(self) -> "HalmosBitVec":
+        """
+        Count leading zeros (EIP-7939 CLZ opcode, 0x1e).
+
+        Returns the number of leading zero bits. For an all-zero word of width
+        `n` the result is `n` (e.g. CLZ(0) == 256 for a 256-bit word).
+        """
+        size = self._size
+
+        if self.is_concrete:
+            # int.bit_length() is 0 for value 0, so this yields `size` for 0.
+            return HalmosBitVec(size - self._value.bit_length(), size=size)
+
+        return HalmosBitVec(_clz(self.as_z3(), size, size), size=size)
 
     def lshl(self, shift: BV) -> "HalmosBitVec":
         """
